@@ -43,6 +43,7 @@
       pct: '{n} %', streakW1: 'Racha: 1 victoria', streakWn: 'Racha: {n} victorias',
       streakL1: 'Racha: 1 derrota', streakLn: 'Racha: {n} derrotas', best: 'Mejor: {n}', matchesLine: 'Partidas: {n}',
       mvpLine: 'MVP: {n} · Tiros a gol: {v}', lastMatches: 'Últimas partidas', total: 'Total', perMatch: 'Por partida',
+      avgShort: 'Media', matesN: 'Partidas', matesWL: 'V-D',
       sGoals: 'Goles', sShots: 'Tiros', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos', sYou: 'Tú', sTeam: 'Equipo',
       teamPartial: 'Tiros, asist., paradas y demos del equipo: de {n} de {m} partidas.',
       share: 'Compartir', shareTitle: 'Compartir la sesión como imagen', shareDlg: 'Compartir sesión', shareAlt: 'Resumen de la sesión',
@@ -83,6 +84,7 @@
       pct: '{n}%', streakW1: 'Streak: 1 win', streakWn: 'Streak: {n} wins',
       streakL1: 'Streak: 1 loss', streakLn: 'Streak: {n} losses', best: 'Best: {n}', matchesLine: 'Matches: {n}',
       mvpLine: 'MVP: {n} · Shooting: {v}', lastMatches: 'Last matches', total: 'Total', perMatch: 'Per match',
+      avgShort: 'Avg', matesN: 'Matches', matesWL: 'W-L',
       sGoals: 'Goals', sShots: 'Shots', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos', sYou: 'You', sTeam: 'Team',
       teamPartial: 'Team shots, assists, saves and demos: from {n} of {m} matches.',
       share: 'Share', shareTitle: 'Share the session as an image', shareDlg: 'Share session', shareAlt: 'Session summary',
@@ -152,7 +154,7 @@
   const log = [];
   let recording = false; // off by default to avoid piling up memory
   const LOG_MAX = 60000; // ~33 min at 30 messages/s, ~70 MB of JSON without repeated Loadouts
-  let ws = null, retry = null, demo = null, realSession = null;
+  let ws = null, retry = null, demo = null, realSession = null, realMe = '';
 
   function freshState() {
     return {
@@ -288,7 +290,8 @@
     const name = g.Target?.Name;
     if (!name || !state.players.some(p => p.Name === name)) return;
     state.meLocked = true;
-    if (me !== name) { me = name; save('rl-me', me); drawFeed(); }
+    // The demo's player isn't saved, so it doesn't replace your real name
+    if (me !== name) { me = name; if (!demo) save('rl-me', me); drawFeed(); renderSession(); }
   }
 
   function onHit(d) {
@@ -360,8 +363,12 @@
     if (!p) return;
     const tn = p.TeamNum;
     // Your team's totals, you included; team goals come from the score (my)
-    const mates = state.players.filter(x => x.TeamNum === tn);
-    const teamSum = k => mates.reduce((a, x) => a + (x[k] || 0), 0);
+    const side = state.players.filter(x => x.TeamNum === tn);
+    const teamSum = k => side.reduce((a, x) => a + (x[k] || 0), 0);
+    // Teammates still in the match at the end, by platform ID (names can change). No bots.
+    const mates = side.filter(x => x !== p && x.PrimaryId && x.PrimaryId !== 'Unknown|0|0').map(x => ({
+      id: x.PrimaryId, name: x.Name, goals: x.Goals || 0, shots: x.Shots || 0, assists: x.Assists || 0, saves: x.Saves || 0, demos: x.Demos || 0,
+    }));
     if (Date.now() - session.last >= SESSION_IDLE) session = newSession();
     session.matches.push({
       id: state.guid, at: Date.now(), won: winner === tn, abandoned: winner === null,
@@ -369,13 +376,31 @@
       goals: p.Goals || 0, assists: p.Assists || 0, saves: p.Saves || 0,
       shots: p.Shots || 0, demos: p.Demos || 0, score: p.Score || 0, mvp: state.mvp,
       team: { assists: teamSum('Assists'), saves: teamSum('Saves'), shots: teamSum('Shots'), demos: teamSum('Demos') },
+      mates,
     });
     session.last = Date.now();
     saveSession();
     renderSession();
   }
 
-  const fmt1 = n => n.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  // [label key, stat key] of the stats shown for you, your team and your teammates
+  const SESSION_STATS = [['sGoals', 'goals'], ['sShots', 'shots'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']];
+  const MATES_MIN = 2; // teammates show up from this many matches together (in practice, friends)
+
+  // Teammates of this session grouped by platform ID, with their last seen name.
+  // Only matches stored since teammates were added have them.
+  function sessionMates() {
+    const by = new Map();
+    for (const m of session.matches) for (const x of m.mates || []) {
+      const g = by.get(x.id) || { name: x.name, n: 0, wins: 0, goals: 0, shots: 0, assists: 0, saves: 0, demos: 0 };
+      g.name = x.name; g.n++; if (m.won) g.wins++;
+      SESSION_STATS.forEach(([, k]) => { g[k] += x[k] || 0; });
+      by.set(x.id, g);
+    }
+    return [...by.values()].filter(g => g.n >= MATES_MIN).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }
+
+  const fmt1 = n =>n.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   // The session's numbers and texts, shared by the session block and the share image.
   // Only called with at least one match. The texts have no markup.
   function sessionSummary() {
@@ -392,7 +417,7 @@
     const withTeam = ms.filter(m => m.team);
     const teamTotal = k => k === 'goals' ? sum('my') : withTeam.reduce((a, m) => a + m.team[k], 0);
     const teamN = k => k === 'goals' ? n : withTeam.length;
-    const stats = [['sGoals', 'goals'], ['sShots', 'shots'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']].map(([label, k]) => ({
+    const stats = SESSION_STATS.map(([label, k]) => ({
       label: t(label), you: sum(k), youAvg: fmt1(sum(k) / n),
       team: teamN(k) ? teamTotal(k) : '–', teamAvg: teamN(k) ? fmt1(teamTotal(k) / teamN(k)) : '–',
     }));
@@ -411,12 +436,10 @@
     $('sessShare').disabled = !session.matches.length;
     if (!session.matches.length) { $('sessBody').innerHTML = `<p class="sess-empty">${t('sessEmpty')}</p>`; return; }
     const s = sessionSummary();
-    const rows = s.stats.map(r =>
-      `<tr><th scope="row">${r.label}</th><td>${r.you}</td><td>${r.youAvg}</td><td class="g2">${r.team}</td><td>${r.teamAvg}</td></tr>`).join('');
     const list = s.recent.map(m =>
       `<li class="${m.won ? 'w' : 'l'}" title="${t(m.abandoned ? 'abandoned' : m.won ? 'win' : 'loss')} ${m.my}-${m.opp}">
         <b>${t(m.won ? 'winLetter' : 'lossLetter')}</b> ${m.my}-${m.opp}${m.abandoned ? ` <small>${t('abandonedShort')}</small>` : ''}${m.mvp ? ' <small>MVP</small>' : ''}</li>`).join('');
-    // Three columns side by side (summary, last results, your stats); they stack on narrow screens
+    // Summary and last results side by side (stacked on narrow screens), the stats table below
     $('sessBody').innerHTML = `
       <div class="sess-col">
         <div class="sess-wl"><span class="w">${s.wins}${t('winLetter')}</span><span class="l">${s.losses}${t('lossLetter')}</span><span class="pct">${s.pct}</span></div>
@@ -425,14 +448,37 @@
         <p class="sess-line">${s.mvpTxt}</p>
       </div>
       <div class="sess-col"><h3>${t('lastMatches')}</h3><ol class="sess-list">${list}</ol></div>
-      <div class="sess-col"><table class="sess-stats"><thead>
-        <tr class="grp"><th></th><th scope="colgroup" colspan="2">${t('sYou')}</th><th scope="colgroup" colspan="2" class="g2">${t('sTeam')}</th></tr>
-        <tr><th></th><th scope="col">${t('total')}</th><th scope="col">${t('perMatch')}</th><th scope="col" class="g2">${t('total')}</th><th scope="col">${t('perMatch')}</th></tr></thead><tbody>${rows}</tbody></table>${s.partial ? `<p class="sess-line">${s.partial}</p>` : ''}</div>`;
+      ${statsTableHTML(s)}`;
+  }
+
+  // The stats table's rows, shared by the panel and the share image: you, the teammates with
+  // MATES_MIN or more matches together, and your team as a totals row. Each stat has a total and
+  // a per match average. Team includes the teammates who aren't listed, so it isn't the sum of
+  // the rows above it. Your row shows your current name ("You" until you are detected). Names
+  // are raw text: escape them for HTML.
+  function sessionRows(s) {
+    const wl = (n, wins) => `${wins}${t('winLetter')} ${n - wins}${t('lossLetter')}`;
+    return [
+      { cls: 'me', name: me || t('sYou'), n: s.n, wl: wl(s.n, s.wins), cells: s.stats.map(r => [r.you, r.youAvg]) },
+      ...sessionMates().map(g => ({ cls: '', name: g.name, n: g.n, wl: wl(g.n, g.wins), cells: SESSION_STATS.map(([, k]) => [g[k], fmt1(g[k] / g.n)]) })),
+      { cls: 'team', name: t('sTeam'), n: s.n, wl: wl(s.n, s.wins), cells: s.stats.map(r => [r.team, r.teamAvg]) },
+    ];
+  }
+
+  function statsTableHTML(s) {
+    const rows = sessionRows(s).map(r => `<tr class="${r.cls}"><th scope="row">${esc(r.name)}</th><td>${r.n}</td><td>${r.wl}</td>${
+      r.cells.map(([tot, avg]) => `<td class="g2">${tot}</td><td>${avg}</td>`).join('')}</tr>`).join('');
+    const groups = SESSION_STATS.map(([label]) => `<th scope="colgroup" colspan="2" class="g2">${t(label)}</th>`).join('');
+    const sub = SESSION_STATS.map(() => `<th scope="col" class="g2">${t('total')}</th><th scope="col">${t('avgShort')}</th>`).join('');
+    return `<div class="sess-table"><div class="sess-table-wrap"><table class="sess-stats"><thead>
+      <tr class="grp"><th scope="col" rowspan="2"></th><th scope="col" rowspan="2">${t('matesN')}</th><th scope="col" rowspan="2">${t('matesWL')}</th>${groups}</tr>
+      <tr>${sub}</tr></thead><tbody>${rows}</tbody></table></div>
+      ${s.partial ? `<p class="sess-line">${s.partial}</p>` : ''}</div>`;
   }
 
   // ---------- Share the session as an image ----------
   // Drawn by hand on a canvas (no libraries), with the panel's current theme colours.
-  // No player names: only your numbers and the scores.
+  // The stats table shows your name and your teammates' (see sessionRows).
   async function drawSessionCard() {
     const s = sessionSummary();
     const css = getComputedStyle(document.documentElement);
@@ -448,8 +494,14 @@
     const text = (str, x, y, color, align = 'left') => { ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(String(str), x, y); };
     const round = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 
+    // Stats table under the summary, full width: one row per player plus the team row
+    const rows = sessionRows(s);
+    const TOP = 384, HEAD = TOP + 64, RH = 40;
+    const tableEnd = HEAD + rows.length * RH + 8;
+    const partialY = tableEnd + 22;
+
     // Lay out the result chips first: their rows set the card's height
-    const CH = 44, GAP = 10, PAD = 14, chipsY = 438;
+    const CH = 44, GAP = 10, PAD = 14, chipsY = (s.partial ? partialY : tableEnd) + 64;
     const chips = [];
     let cx = X0, cy = chipsY;
     for (const m of s.recent) {
@@ -489,20 +541,37 @@
     text(s.streakTxt, X0, 302, c('muted'));
     text(s.mvpTxt, X0, 338, c('muted'));
 
-    // You / Team table on the right
-    const TX = 640, cols = [820, 920, 1036, X1];
+    // Stats table, like the panel's: name, matches, W-L, then total and average for each stat.
+    // Right edges of the columns; each stat group is 132 px wide.
+    // The last average lands exactly on the right margin (X1)
+    const NAME = X0 + 14, NMAX = 230, MATCHES = 360, WL = 446, GW = 132, G0 = X1 - 4 * GW - 122;
+    const totX = i => G0 + i * GW + 56, avgX = i => G0 + i * GW + 122;
+    ctx.fillStyle = c('line'); ctx.fillRect(X0, TOP - 24, X1 - X0, 2);
     font(600, 22, BODY);
-    text(t('sYou'), (cols[0] + cols[1]) / 2 - 30, 142, c('text'), 'center');
-    text(t('sTeam'), (cols[2] + cols[3]) / 2 - 30, 142, c('text'), 'center');
+    SESSION_STATS.forEach(([label], i) => text(t(label), (totX(i) - 40 + avgX(i)) / 2, TOP + 26, c('text'), 'center'));
     font(500, 17, BODY);
-    [t('total'), t('perMatch'), t('total'), t('perMatch')].forEach((h, i) => text(h, cols[i], 174, c('muted'), 'right'));
-    ctx.fillStyle = c('line'); ctx.fillRect(TX, 186, X1 - TX, 2);
-    s.stats.forEach((r, i) => {
-      const y = 220 + i * 34;
-      font(400, 22, BODY); text(r.label, TX, y, c('text'));
-      font(500, 30); [r.you, r.youAvg, r.team, r.teamAvg].forEach((v, j) => text(v, cols[j], y, c('text'), 'right'));
+    text(t('matesN'), MATCHES, TOP + 54, c('muted'), 'right');
+    text(t('matesWL'), WL, TOP + 54, c('muted'), 'right');
+    SESSION_STATS.forEach((_, i) => { text(t('total'), totX(i), TOP + 54, c('muted'), 'right'); text(t('avgShort'), avgX(i), TOP + 54, c('muted'), 'right'); });
+    // Long names are cut with an ellipsis so they never reach the numbers
+    const fit = str => {
+      if (ctx.measureText(str).width <= NMAX) return str;
+      while (str.length > 1 && ctx.measureText(str + '…').width > NMAX) str = str.slice(0, -1);
+      return str + '…';
+    };
+    rows.forEach((r, i) => {
+      const top = HEAD + i * RH, y = top + 28;
+      const color = c(r.cls === 'team' ? 'muted' : 'text');
+      if (r.cls === 'me') {
+        ctx.fillStyle = c('bg'); ctx.fillRect(X0, top, X1 - X0, RH);
+        ctx.fillStyle = c('text'); ctx.fillRect(X0, top, 4, RH);
+      }
+      if (r.cls === 'team') { ctx.fillStyle = c('line'); ctx.fillRect(X0, top, X1 - X0, 2); }
+      font(600, 21, BODY); text(fit(r.name), NAME, y, color);
+      font(500, 26); text(r.n, MATCHES, y, color, 'right'); text(r.wl, WL, y, color, 'right');
+      r.cells.forEach(([tot, avg], j) => { text(tot, totX(j), y, color, 'right'); text(avg, avgX(j), y, color, 'right'); });
     });
-    if (s.partial) { font(400, 16, BODY); text(s.partial, TX, 390, c('muted')); }
+    if (s.partial) { font(400, 17, BODY); text(s.partial, X0, partialY, c('muted')); }
 
     // Last results
     font(500, 20, BODY); text(t('lastMatches'), X0, chipsY - 14, c('muted'));
@@ -784,10 +853,20 @@
     setStatus('ok', 'demoStatus');
     // Demo mode uses its own throwaway session, seeded with a few results
     realSession = session; sessionPersist = false;
+    // The demo's "you" is Nova; your real name comes back when it stops
+    realMe = me; if (!meParam) me = 'Nova';
     session = newSession();
-    [[3, 1, 1, 1, 2, 3, 0, true], [2, 4, 1, 0, 1, 4, 1, false], [2, 1, 0, 2, 3, 1, 0, false]].forEach(([my, opp, goals, assists, saves, shots, demos, mvp], i) =>
+    // Teammates: Rafa_RL and Lucía (the demo match's) repeat and show up; a one-off one doesn't.
+    // Their IDs match the live demo players below, so finished demo matches add to the same rows.
+    const mate = (id, name, goals, shots, assists, saves, demos) => ({ id, name, goals, shots, assists, saves, demos });
+    const rafa = (...v) => mate('Epic|1001|0', 'Rafa_RL', ...v), lucia = (...v) => mate('PS4|1002|0', 'Lucía', ...v);
+    [[3, 1, 1, 1, 2, 3, 0, true, [rafa(1, 3, 1, 1, 1), lucia(1, 2, 0, 2, 0)]],
+     [2, 4, 1, 0, 1, 4, 1, false, [rafa(1, 4, 0, 1, 0), mate('Steam|2001|0', 'Pixel', 0, 1, 1, 2, 1)]],
+     [2, 1, 0, 2, 3, 1, 0, false, [rafa(1, 2, 1, 0, 1), lucia(1, 3, 0, 3, 0)]]].forEach(([my, opp, goals, assists, saves, shots, demos, mvp, mates], i) => {
+      const teamSum = k => mates.reduce((a, x) => a + x[k], 0);
       session.matches.push({ id: 'demo-seed-' + i, at: Date.now(), won: my > opp, abandoned: false, my, opp, goals, assists, saves, shots, demos, score: 0, mvp,
-        team: { assists: assists + 1, saves: saves + 3, shots: shots + 4, demos: demos + 1 } }));
+        team: { assists: assists + teamSum('assists'), saves: saves + teamSum('saves'), shots: shots + teamSum('shots'), demos: demos + teamSum('demos') }, mates });
+    });
     renderSession();
     // The game sends play types and team names in its own language: the demo uses the panel's
     const gameText = { save: t('demoSave'), demolish: t('demoDemolish'), orange: t('orange') };
@@ -864,7 +943,7 @@
     demo.forEach(clearInterval); demo = null;
     $('demoBtn').setAttribute('aria-pressed', 'false');
     state = freshState(); applyTeamColors();
-    session = realSession; sessionPersist = true; renderSession();
+    session = realSession; sessionPersist = true; me = realMe; renderSession();
     $('feed').innerHTML = ''; $('feedEmpty').hidden = false;
     render();
   }

@@ -212,7 +212,7 @@ button:disabled { opacity: .5; cursor: default; }
 .share-dlg img { display: block; width: 100%; height: auto; border-radius: 6px; }
 .share-msg { margin: 10px 0 0; min-height: 1.4em; font-size: 14px; color: var(--muted); }
 .share-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
-#sessBody { display: grid; grid-template-columns: minmax(180px, auto) 1fr auto; gap: 8px 32px; align-items: start; }
+#sessBody { display: grid; grid-template-columns: minmax(180px, auto) 1fr; gap: 8px 32px; align-items: start; }
 #sessBody > .sess-empty { grid-column: 1 / -1; }
 @media (max-width: 700px) { #sessBody { grid-template-columns: 1fr; } }
 .sess-col h3 { font: 500 13px var(--body); color: var(--muted); margin: 0; }
@@ -234,9 +234,24 @@ button:disabled { opacity: .5; cursor: default; }
 .sess-stats th:first-child { padding-left: 0; }
 .sess-stats td { font: 500 17px var(--cond); }
 .sess-stats tbody th { font: 400 14px var(--body); color: var(--text); text-align: left; }
-/* "You" and "Team" column groups: centred group headings and a gap before the team columns */
+/* Stats table (you, teammates, team): full width under the summary, scrolling sideways on
+   narrow screens. Without min-width: 0 the table would widen the whole page instead. */
+.sess-table { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.sess-table-wrap { overflow-x: auto; }
+.sess-table td, .sess-table thead th { padding-left: 12px; }
+/* A stat's two columns sit under its centred name, with a wider gap before each stat */
 .sess-stats .grp th { text-align: center; color: var(--text); font-weight: 600; }
-.sess-stats .g2 { padding-left: 20px; }
+.sess-stats .g2 { padding-left: 28px; }
+.sess-table thead th[rowspan] { vertical-align: bottom; text-align: right; color: var(--muted); font-weight: 500; }
+.sess-table thead th[rowspan]:first-child { text-align: left; padding-left: 0; }
+/* More specific than ".sess-stats th:first-child", which would otherwise remove these gaps
+   (the first "Total" is the first cell of its header row) */
+.sess-table .sess-stats .g2 { padding-left: 28px; }
+.sess-table .sess-stats tbody th { padding: 3px 12px 3px 8px; font-weight: 600; }
+/* Your row stands out like in the match tables; the team row closes the table as totals */
+.sess-stats tr.me th, .sess-stats tr.me td { background: var(--bg); }
+.sess-stats tr.me th { box-shadow: inset 3px 0 0 var(--text); }
+.sess-stats tr.team th, .sess-stats tr.team td { border-top: 1px solid var(--line); color: var(--muted); }
 
 /* Feed */
 .feed h2 { font: 600 20px var(--cond); margin: 0 0 8px; }
