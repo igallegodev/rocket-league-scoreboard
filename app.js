@@ -43,6 +43,9 @@
       mvpLine: 'MVP: {n} · Tiros a gol: {v}', lastMatches: 'Últimas partidas', total: 'Total', perMatch: 'Por partida',
       sGoals: 'Goles', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos', sYou: 'Tú', sTeam: 'Equipo',
       teamPartial: 'Asist., paradas y demos del equipo: de {n} de {m} partidas.',
+      share: 'Compartir', shareTitle: 'Compartir la sesión como imagen', shareDlg: 'Compartir sesión', shareAlt: 'Resumen de la sesión',
+      shareCopy: 'Copiar imagen', shareSave: 'Descargar', close: 'Cerrar',
+      shareCopied: 'Imagen copiada. Pégala en Discord o WhatsApp.', shareCopyFail: 'No se ha podido copiar. Usa Descargar.',
       demoSave: 'Salvada', demoDemolish: 'Demolición',
     },
     en: {
@@ -78,6 +81,9 @@
       mvpLine: 'MVP: {n} · Shooting: {v}', lastMatches: 'Last matches', total: 'Total', perMatch: 'Per match',
       sGoals: 'Goals', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos', sYou: 'You', sTeam: 'Team',
       teamPartial: 'Team assists, saves and demos: from {n} of {m} matches.',
+      share: 'Share', shareTitle: 'Share the session as an image', shareDlg: 'Share session', shareAlt: 'Session summary',
+      shareCopy: 'Copy image', shareSave: 'Download', close: 'Close',
+      shareCopied: 'Image copied. Paste it into Discord or WhatsApp.', shareCopyFail: 'Couldn\'t copy it. Use Download.',
       demoSave: 'Save', demoDemolish: 'Demolition',
     },
   };
@@ -366,9 +372,10 @@
   }
 
   const fmt1 = n => n.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  function renderSession() {
+  // The session's numbers and texts, shared by the session block and the share image.
+  // Only called with at least one match. The texts have no markup.
+  function sessionSummary() {
     const ms = session.matches, n = ms.length;
-    if (!n) { $('sessBody').innerHTML = `<p class="sess-empty">${t('sessEmpty')}</p>`; return; }
     const wins = ms.filter(m => m.won).length;
     let streak = 0;
     for (let i = n - 1; i >= 0 && ms[i].won === ms[n - 1].won; i--) streak++;
@@ -379,32 +386,163 @@
     // Team goals come from the score, so every match counts. The other team stats are only
     // stored since they were added, so their totals and averages use the matches that have them.
     const withTeam = ms.filter(m => m.team);
-    const teamCells = k => {
-      if (k === 'goals') return `<td class="g2">${sum('my')}</td><td>${fmt1(sum('my') / n)}</td>`;
-      if (!withTeam.length) return '<td class="g2">–</td><td>–</td>';
-      const tot = withTeam.reduce((a, m) => a + m.team[k], 0);
-      return `<td class="g2">${tot}</td><td>${fmt1(tot / withTeam.length)}</td>`;
-    };
-    const rows = [['sGoals', 'goals'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']]
-      .map(([label, k]) => `<tr><th scope="row">${t(label)}</th><td>${sum(k)}</td><td>${fmt1(sum(k) / n)}</td>${teamCells(k)}</tr>`).join('');
-    const list = ms.slice(-SESSION_LIST).reverse().map(m =>
-      `<li class="${m.won ? 'w' : 'l'}" title="${t(m.abandoned ? 'abandoned' : m.won ? 'win' : 'loss')} ${m.my}-${m.opp}">
-        <b>${t(m.won ? 'winLetter' : 'lossLetter')}</b> ${m.my}-${m.opp}${m.abandoned ? ` <small>${t('abandonedShort')}</small>` : ''}${m.mvp ? ' <small>MVP</small>' : ''}</li>`).join('');
+    const teamTotal = k => k === 'goals' ? sum('my') : withTeam.reduce((a, m) => a + m.team[k], 0);
+    const teamN = k => k === 'goals' ? n : withTeam.length;
+    const stats = [['sGoals', 'goals'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']].map(([label, k]) => ({
+      label: t(label), you: sum(k), youAvg: fmt1(sum(k) / n),
+      team: teamN(k) ? teamTotal(k) : '–', teamAvg: teamN(k) ? fmt1(teamTotal(k) / teamN(k)) : '–',
+    }));
     const streakTxt = t((ms[n - 1].won ? 'streakW' : 'streakL') + (streak === 1 ? '1' : 'n'), { n: streak });
     const shooting = shots ? t('pct', { n: Math.round(goals / shots * 100) }) : '–';
+    return {
+      n, wins, losses: n - wins, pct: t('pct', { n: Math.round(wins / n * 100) }),
+      matchesTxt: t('matchesLine', { n }), streakTxt: `${streakTxt} · ${t('best', { n: best })}`,
+      mvpTxt: t('mvpLine', { n: sum('mvp'), v: shooting }),
+      recent: ms.slice(-SESSION_LIST).reverse(), stats,
+      partial: withTeam.length < n ? t('teamPartial', { n: withTeam.length, m: n }) : '',
+    };
+  }
+
+  function renderSession() {
+    $('sessShare').disabled = !session.matches.length;
+    if (!session.matches.length) { $('sessBody').innerHTML = `<p class="sess-empty">${t('sessEmpty')}</p>`; return; }
+    const s = sessionSummary();
+    const rows = s.stats.map(r =>
+      `<tr><th scope="row">${r.label}</th><td>${r.you}</td><td>${r.youAvg}</td><td class="g2">${r.team}</td><td>${r.teamAvg}</td></tr>`).join('');
+    const list = s.recent.map(m =>
+      `<li class="${m.won ? 'w' : 'l'}" title="${t(m.abandoned ? 'abandoned' : m.won ? 'win' : 'loss')} ${m.my}-${m.opp}">
+        <b>${t(m.won ? 'winLetter' : 'lossLetter')}</b> ${m.my}-${m.opp}${m.abandoned ? ` <small>${t('abandonedShort')}</small>` : ''}${m.mvp ? ' <small>MVP</small>' : ''}</li>`).join('');
     // Three columns side by side (summary, last results, your stats); they stack on narrow screens
     $('sessBody').innerHTML = `
       <div class="sess-col">
-        <div class="sess-wl"><span class="w">${wins}${t('winLetter')}</span><span class="l">${n - wins}${t('lossLetter')}</span><span class="pct">${t('pct', { n: Math.round(wins / n * 100) })}</span></div>
-        <p class="sess-line">${t('matchesLine', { n })}</p>
-        <p class="sess-line">${streakTxt} · ${t('best', { n: best })}</p>
-        <p class="sess-line">${t('mvpLine', { n: sum('mvp'), v: shooting })}</p>
+        <div class="sess-wl"><span class="w">${s.wins}${t('winLetter')}</span><span class="l">${s.losses}${t('lossLetter')}</span><span class="pct">${s.pct}</span></div>
+        <p class="sess-line">${s.matchesTxt}</p>
+        <p class="sess-line">${s.streakTxt}</p>
+        <p class="sess-line">${s.mvpTxt}</p>
       </div>
       <div class="sess-col"><h3>${t('lastMatches')}</h3><ol class="sess-list">${list}</ol></div>
       <div class="sess-col"><table class="sess-stats"><thead>
         <tr class="grp"><th></th><th scope="colgroup" colspan="2">${t('sYou')}</th><th scope="colgroup" colspan="2" class="g2">${t('sTeam')}</th></tr>
-        <tr><th></th><th scope="col">${t('total')}</th><th scope="col">${t('perMatch')}</th><th scope="col" class="g2">${t('total')}</th><th scope="col">${t('perMatch')}</th></tr></thead><tbody>${rows}</tbody></table>${withTeam.length < n ? `<p class="sess-line">${t('teamPartial', { n: withTeam.length, m: n })}</p>` : ''}</div>`;
+        <tr><th></th><th scope="col">${t('total')}</th><th scope="col">${t('perMatch')}</th><th scope="col" class="g2">${t('total')}</th><th scope="col">${t('perMatch')}</th></tr></thead><tbody>${rows}</tbody></table>${s.partial ? `<p class="sess-line">${s.partial}</p>` : ''}</div>`;
   }
+
+  // ---------- Share the session as an image ----------
+  // Drawn by hand on a canvas (no libraries), with the panel's current theme colours.
+  // No player names: only your numbers and the scores.
+  async function drawSessionCard() {
+    const s = sessionSummary();
+    const css = getComputedStyle(document.documentElement);
+    const c = k => css.getPropertyValue('--' + k).trim();
+    const COND = '"Barlow Condensed", "Arial Narrow", sans-serif', BODY = '"Barlow", "Segoe UI", sans-serif';
+    // Canvas text only uses web fonts that have already loaded
+    try { await Promise.all(['700 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '400 20px "Barlow"'].map(f => document.fonts.load(f))); } catch {}
+
+    const W = 1200, M = 24, X0 = 64, X1 = W - 64, SCALE = 2;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const font = (w, px, fam = COND) => { ctx.font = `${w} ${px}px ${fam}`; };
+    const text = (str, x, y, color, align = 'left') => { ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(String(str), x, y); };
+    const round = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+
+    // Lay out the result chips first: their rows set the card's height
+    const CH = 44, GAP = 10, PAD = 14, chipsY = 438;
+    const chips = [];
+    let cx = X0, cy = chipsY;
+    for (const m of s.recent) {
+      font(700, 26); const wLetter = ctx.measureText(t(m.won ? 'winLetter' : 'lossLetter')).width;
+      font(500, 26); const wScore = ctx.measureText(` ${m.my}-${m.opp}`).width;
+      const extra = [m.abandoned && t('abandonedShort'), m.mvp && 'MVP'].filter(Boolean).join(' ');
+      font(500, 15, BODY); const wExtra = extra ? ctx.measureText(' ' + extra).width : 0;
+      const w = PAD * 2 + wLetter + wScore + (wExtra && wExtra + 4);
+      if (cx + w > X1 && cx > X0) { cx = X0; cy += CH + GAP; }
+      chips.push({ m, x: cx, y: cy, w, wLetter, wScore, extra });
+      cx += w + GAP;
+    }
+    const footY = cy + CH + 56;
+    const H = footY + 28 + M;
+
+    canvas.width = W * SCALE; canvas.height = H * SCALE;
+    ctx.scale(SCALE, SCALE);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = c('bg'); ctx.fillRect(0, 0, W, H);
+    round(M, M, W - 2 * M, H - 2 * M, 16); ctx.fillStyle = c('surface'); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = c('line'); ctx.stroke();
+
+    // Title and date
+    font(600, 44); text(t('sessTitle'), X0, 96, c('text'));
+    const date = new Date().toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+    font(400, 22, BODY); text(date, X1, 92, c('muted'), 'right');
+
+    // Wins, losses and win rate
+    font(700, 104); const wTxt = s.wins + t('winLetter'), lTxt = s.losses + t('lossLetter');
+    text(wTxt, X0, 214, c('ok'));
+    let x = X0 + ctx.measureText(wTxt).width + 24;
+    text(lTxt, x, 214, c('bad'));
+    x += ctx.measureText(lTxt).width + 28;
+    font(500, 40); text(s.pct, x, 210, c('muted'));
+    font(400, 24, BODY);
+    text(s.matchesTxt, X0, 266, c('muted'));
+    text(s.streakTxt, X0, 302, c('muted'));
+    text(s.mvpTxt, X0, 338, c('muted'));
+
+    // You / Team table on the right
+    const TX = 640, cols = [820, 920, 1036, X1];
+    font(600, 22, BODY);
+    text(t('sYou'), (cols[0] + cols[1]) / 2 - 30, 142, c('text'), 'center');
+    text(t('sTeam'), (cols[2] + cols[3]) / 2 - 30, 142, c('text'), 'center');
+    font(500, 17, BODY);
+    [t('total'), t('perMatch'), t('total'), t('perMatch')].forEach((h, i) => text(h, cols[i], 174, c('muted'), 'right'));
+    ctx.fillStyle = c('line'); ctx.fillRect(TX, 186, X1 - TX, 2);
+    s.stats.forEach((r, i) => {
+      const y = 226 + i * 38;
+      font(400, 22, BODY); text(r.label, TX, y, c('text'));
+      font(500, 30); [r.you, r.youAvg, r.team, r.teamAvg].forEach((v, j) => text(v, cols[j], y, c('text'), 'right'));
+    });
+    if (s.partial) { font(400, 16, BODY); text(s.partial, TX, 382, c('muted')); }
+
+    // Last results
+    font(500, 20, BODY); text(t('lastMatches'), X0, chipsY - 14, c('muted'));
+    for (const ch of chips) {
+      round(ch.x, ch.y, ch.w, CH, 8); ctx.lineWidth = 2; ctx.strokeStyle = c('line'); ctx.stroke();
+      const by = ch.y + 31;
+      font(700, 26); text(t(ch.m.won ? 'winLetter' : 'lossLetter'), ch.x + PAD, by, c(ch.m.won ? 'ok' : 'bad'));
+      font(500, 26); text(` ${ch.m.my}-${ch.m.opp}`, ch.x + PAD + ch.wLetter, by, c('text'));
+      if (ch.extra) { font(500, 15, BODY); text(' ' + ch.extra, ch.x + PAD + ch.wLetter + ch.wScore + 4, by - 2, c('muted')); }
+    }
+
+    // Footer: where it comes from
+    font(600, 22); text(t('title'), X0, footY, c('muted'));
+    font(400, 18, BODY); text('github.com/igallegodev/rocket-league-scoreboard', X1, footY, c('muted'), 'right');
+    return canvas;
+  }
+
+  let shareBlob = null, shareUrl = '';
+  $('sessShare').addEventListener('click', async () => {
+    if (!session.matches.length) return;
+    const canvas = await drawSessionCard();
+    shareBlob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = URL.createObjectURL(shareBlob);
+    $('shareImg').src = shareUrl;
+    $('shareMsg').textContent = '';
+    // Copying images needs the async clipboard API; without it, only Download is offered
+    $('shareCopy').hidden = !(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+    $('shareDlg').showModal();
+  });
+  $('shareCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': shareBlob })]);
+      $('shareMsg').textContent = t('shareCopied');
+    } catch { $('shareMsg').textContent = t('shareCopyFail'); }
+  });
+  $('shareSave').addEventListener('click', () => {
+    const d = new Date(), p = v => String(v).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = shareUrl;
+    a.download = `rl-session-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.png`;
+    a.click();
+  });
+  $('shareClose').addEventListener('click', () => $('shareDlg').close());
   $('sessReset').addEventListener('click', () => {
     if (!confirm(t('newSessionConfirm'))) return;
     session = newSession(); saveSession(); renderSession();
@@ -608,6 +746,7 @@
     document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml, { ws: `<code>${esc(WS_URL)}</code>` }); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
     document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+    document.querySelectorAll('[data-i18n-alt]').forEach(el => { el.alt = t(el.dataset.i18nAlt); });
     document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     // The "You" badge is drawn by CSS (::after)
     root.style.setProperty('--me-label', JSON.stringify(t('youBadge')));

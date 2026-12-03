@@ -199,6 +199,19 @@ td.pts { font-weight: 700; }
 .sess-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .sess-head h2 { font: 600 20px var(--cond); margin: 0; }
 .sess-head button { font-size: 13px; padding: 4px 10px; }
+.sess-actions { display: flex; gap: 8px; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* Share dialog: preview of the session image, with copy and download */
+.share-dlg {
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; width: min(900px, calc(100vw - 32px)); max-width: none;
+}
+.share-dlg::backdrop { background: rgba(0, 0, 0, .55); }
+.share-dlg img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.share-msg { margin: 10px 0 0; min-height: 1.4em; font-size: 14px; color: var(--muted); }
+.share-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
 #sessBody { display: grid; grid-template-columns: minmax(180px, auto) 1fr auto; gap: 8px 32px; align-items: start; }
 #sessBody > .sess-empty { grid-column: 1 / -1; }
 @media (max-width: 700px) { #sessBody { grid-template-columns: 1fr; } }

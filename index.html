@@ -63,11 +63,23 @@ Port=0</pre>
       <p id="feedEmpty" data-i18n="feedEmpty"></p>
     </aside>
     <section class="session" data-i18n-aria="sessAria" aria-label="Sesión">
-      <div class="sess-head"><h2 data-i18n="sessTitle">Sesión</h2><button id="sessReset" data-i18n="newSession" data-i18n-title="newSessionTitle">Nueva sesión</button></div>
+      <div class="sess-head"><h2 data-i18n="sessTitle">Sesión</h2>
+        <div class="sess-actions"><button id="sessShare" data-i18n="share" data-i18n-title="shareTitle" disabled>Compartir</button><button id="sessReset" data-i18n="newSession" data-i18n-title="newSessionTitle">Nueva sesión</button></div>
+      </div>
       <div id="sessBody"></div>
     </section>
   </div>
 </div>
+
+<dialog id="shareDlg" class="share-dlg" data-i18n-aria="shareDlg" aria-label="Compartir sesión">
+  <img id="shareImg" data-i18n-alt="shareAlt" alt="Resumen de la sesión">
+  <p id="shareMsg" class="share-msg" role="status"></p>
+  <div class="share-actions">
+    <button id="shareCopy" data-i18n="shareCopy">Copiar imagen</button>
+    <button id="shareSave" data-i18n="shareSave">Descargar</button>
+    <button id="shareClose" data-i18n="close">Cerrar</button>
+  </div>
+</dialog>
 
 <script src="app.js"></script>
 </body>
