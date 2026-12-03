@@ -21,7 +21,9 @@
       blue: 'Azul', orange: 'Naranja',
       helpTitle: 'Esperando al juego',
       help1: 'Abre Rocket League con la Stats API activada. El panel se conecta solo a {ws} y lo reintenta cada 2 segundos.',
-      help2: 'Para activarla, edita <code>TAGame\\Config\\TAStatsAPI.ini</code> (o <code>DefaultStatsAPI.ini</code>) en la carpeta de instalación del juego, con el juego cerrado:',
+      helpScriptLocal: 'Lo más fácil: con el juego cerrado, ejecuta <code>enable-stats-api.bat</code>, que está en esta misma carpeta. Busca el juego (Steam o Epic) y pregunta antes de cambiar nada. Puede que Windows avise porque viene de Internet.',
+      helpScriptWeb: 'Lo más fácil: con el juego cerrado, descarga <a href="https://github.com/igallegodev/rocket-league-scoreboard/releases/latest/download/enable-stats-api.zip">enable-stats-api.zip</a>, descomprímelo y ejecuta <code>enable-stats-api.bat</code>. Busca el juego (Steam o Epic) y pregunta antes de cambiar nada. Puede que Windows avise porque viene de Internet.',
+      help2: 'O a mano: edita <code>TAGame\\Config\\TAStatsAPI.ini</code> (o <code>DefaultStatsAPI.ini</code>) en la carpeta de instalación del juego, con el juego cerrado:',
       help3: '<code>Port=0</code> cierra el socket TCP (49123) que el juego abre además del WebSocket; el panel no lo usa.',
       help4: 'Pulsa “Modo demo” para ver el panel con datos simulados.',
       map: 'Mapa: {v}', youAre: 'Eres <strong>{v}</strong>', notDetected: 'Sin detectar quién eres', youBadge: 'Tú',
@@ -59,7 +61,9 @@
       blue: 'Blue', orange: 'Orange',
       helpTitle: 'Waiting for the game',
       help1: 'Open Rocket League with the Stats API enabled. The panel connects to {ws} on its own and retries every 2 seconds.',
-      help2: 'To enable it, edit <code>TAGame\\Config\\TAStatsAPI.ini</code> (or <code>DefaultStatsAPI.ini</code>) in the game\'s install folder, with the game closed:',
+      helpScriptLocal: 'The easy way: with the game closed, run <code>enable-stats-api.bat</code>, which is in this same folder. It finds the game (Steam or Epic) and asks before changing anything. Windows may warn you because it comes from the Internet.',
+      helpScriptWeb: 'The easy way: with the game closed, download <a href="https://github.com/igallegodev/rocket-league-scoreboard/releases/latest/download/enable-stats-api.zip">enable-stats-api.zip</a>, unzip it and run <code>enable-stats-api.bat</code>. It finds the game (Steam or Epic) and asks before changing anything. Windows may warn you because it comes from the Internet.',
+      help2: 'Or by hand: edit <code>TAGame\\Config\\TAStatsAPI.ini</code> (or <code>DefaultStatsAPI.ini</code>) in the game\'s install folder, with the game closed:',
       help3: '<code>Port=0</code> closes the TCP socket (49123) that the game opens besides the WebSocket; the panel doesn\'t use it.',
       help4: 'Press “Demo mode” to see the panel with simulated data.',
       map: 'Map: {v}', youAre: 'You are <strong>{v}</strong>', notDetected: 'Couldn\'t detect who you are', youBadge: 'You',
@@ -743,7 +747,9 @@
     root.lang = lang;
     document.title = t('title');
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-    document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml, { ws: `<code>${esc(WS_URL)}</code>` }); });
+    // Opened from the zip (file://) the script sits next to index.html; from the web, link to its zip
+    const htmlKey = k => k === 'helpScript' ? (location.protocol === 'file:' ? 'helpScriptLocal' : 'helpScriptWeb') : k;
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(htmlKey(el.dataset.i18nHtml), { ws: `<code>${esc(WS_URL)}</code>` }); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
     document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
     document.querySelectorAll('[data-i18n-alt]').forEach(el => { el.alt = t(el.dataset.i18nAlt); });

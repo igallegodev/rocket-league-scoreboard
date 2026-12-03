@@ -259,6 +259,7 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .help h2 { font: 600 22px var(--cond); margin: 0 0 6px; }
 .help code, .help pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; }
+.help a { color: var(--blue); }
 .help pre { background: var(--bg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 8px 0; }
 [hidden] { display: none !important; }
 
