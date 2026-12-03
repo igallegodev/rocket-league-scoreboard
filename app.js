@@ -41,8 +41,8 @@
       pct: '{n} %', streakW1: 'Racha: 1 victoria', streakWn: 'Racha: {n} victorias',
       streakL1: 'Racha: 1 derrota', streakLn: 'Racha: {n} derrotas', best: 'Mejor: {n}', matchesLine: 'Partidas: {n}',
       mvpLine: 'MVP: {n} · Tiros a gol: {v}', lastMatches: 'Últimas partidas', total: 'Total', perMatch: 'Por partida',
-      sGoals: 'Goles', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos', sYou: 'Tú', sTeam: 'Equipo',
-      teamPartial: 'Asist., paradas y demos del equipo: de {n} de {m} partidas.',
+      sGoals: 'Goles', sShots: 'Tiros', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos', sYou: 'Tú', sTeam: 'Equipo',
+      teamPartial: 'Tiros, asist., paradas y demos del equipo: de {n} de {m} partidas.',
       share: 'Compartir', shareTitle: 'Compartir la sesión como imagen', shareDlg: 'Compartir sesión', shareAlt: 'Resumen de la sesión',
       shareCopy: 'Copiar imagen', shareSave: 'Descargar', close: 'Cerrar',
       shareCopied: 'Imagen copiada. Pégala en Discord o WhatsApp.', shareCopyFail: 'No se ha podido copiar. Usa Descargar.',
@@ -79,8 +79,8 @@
       pct: '{n}%', streakW1: 'Streak: 1 win', streakWn: 'Streak: {n} wins',
       streakL1: 'Streak: 1 loss', streakLn: 'Streak: {n} losses', best: 'Best: {n}', matchesLine: 'Matches: {n}',
       mvpLine: 'MVP: {n} · Shooting: {v}', lastMatches: 'Last matches', total: 'Total', perMatch: 'Per match',
-      sGoals: 'Goals', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos', sYou: 'You', sTeam: 'Team',
-      teamPartial: 'Team assists, saves and demos: from {n} of {m} matches.',
+      sGoals: 'Goals', sShots: 'Shots', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos', sYou: 'You', sTeam: 'Team',
+      teamPartial: 'Team shots, assists, saves and demos: from {n} of {m} matches.',
       share: 'Share', shareTitle: 'Share the session as an image', shareDlg: 'Share session', shareAlt: 'Session summary',
       shareCopy: 'Copy image', shareSave: 'Download', close: 'Close',
       shareCopied: 'Image copied. Paste it into Discord or WhatsApp.', shareCopyFail: 'Couldn\'t copy it. Use Download.',
@@ -388,7 +388,7 @@
     const withTeam = ms.filter(m => m.team);
     const teamTotal = k => k === 'goals' ? sum('my') : withTeam.reduce((a, m) => a + m.team[k], 0);
     const teamN = k => k === 'goals' ? n : withTeam.length;
-    const stats = [['sGoals', 'goals'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']].map(([label, k]) => ({
+    const stats = [['sGoals', 'goals'], ['sShots', 'shots'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']].map(([label, k]) => ({
       label: t(label), you: sum(k), youAvg: fmt1(sum(k) / n),
       team: teamN(k) ? teamTotal(k) : '–', teamAvg: teamN(k) ? fmt1(teamTotal(k) / teamN(k)) : '–',
     }));
@@ -494,11 +494,11 @@
     [t('total'), t('perMatch'), t('total'), t('perMatch')].forEach((h, i) => text(h, cols[i], 174, c('muted'), 'right'));
     ctx.fillStyle = c('line'); ctx.fillRect(TX, 186, X1 - TX, 2);
     s.stats.forEach((r, i) => {
-      const y = 226 + i * 38;
+      const y = 220 + i * 34;
       font(400, 22, BODY); text(r.label, TX, y, c('text'));
       font(500, 30); [r.you, r.youAvg, r.team, r.teamAvg].forEach((v, j) => text(v, cols[j], y, c('text'), 'right'));
     });
-    if (s.partial) { font(400, 16, BODY); text(s.partial, TX, 382, c('muted')); }
+    if (s.partial) { font(400, 16, BODY); text(s.partial, TX, 390, c('muted')); }
 
     // Last results
     font(500, 20, BODY); text(t('lastMatches'), X0, chipsY - 14, c('muted'));
