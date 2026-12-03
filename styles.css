@@ -221,6 +221,9 @@ td.pts { font-weight: 700; }
 .sess-stats th:first-child { padding-left: 0; }
 .sess-stats td { font: 500 17px var(--cond); }
 .sess-stats tbody th { font: 400 14px var(--body); color: var(--text); text-align: left; }
+/* "You" and "Team" column groups: centred group headings and a gap before the team columns */
+.sess-stats .grp th { text-align: center; color: var(--text); font-weight: 600; }
+.sess-stats .g2 { padding-left: 20px; }
 
 /* Feed */
 .feed h2 { font: 600 20px var(--cond); margin: 0 0 8px; }

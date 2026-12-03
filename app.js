@@ -39,9 +39,10 @@
       sessEmpty: 'Aquí aparecerán las partidas online que termines.',
       winLetter: 'V', lossLetter: 'D', win: 'Victoria', loss: 'Derrota', abandoned: 'Abandonada', abandonedShort: 'aband.',
       pct: '{n} %', streakW1: 'Racha: 1 victoria', streakWn: 'Racha: {n} victorias',
-      streakL1: 'Racha: 1 derrota', streakLn: 'Racha: {n} derrotas', best: 'Mejor: {n}',
+      streakL1: 'Racha: 1 derrota', streakLn: 'Racha: {n} derrotas', best: 'Mejor: {n}', matchesLine: 'Partidas: {n}',
       mvpLine: 'MVP: {n} · Tiros a gol: {v}', lastMatches: 'Últimas partidas', total: 'Total', perMatch: 'Por partida',
-      sGoals: 'Goles', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos',
+      sGoals: 'Goles', sAssists: 'Asist.', sSaves: 'Paradas', sDemos: 'Demos', sYou: 'Tú', sTeam: 'Equipo',
+      teamPartial: 'Asist., paradas y demos del equipo: de {n} de {m} partidas.',
       demoSave: 'Salvada', demoDemolish: 'Demolición',
     },
     en: {
@@ -73,9 +74,10 @@
       sessEmpty: 'Online matches you finish will show up here.',
       winLetter: 'W', lossLetter: 'L', win: 'Win', loss: 'Loss', abandoned: 'Abandoned', abandonedShort: 'left',
       pct: '{n}%', streakW1: 'Streak: 1 win', streakWn: 'Streak: {n} wins',
-      streakL1: 'Streak: 1 loss', streakLn: 'Streak: {n} losses', best: 'Best: {n}',
+      streakL1: 'Streak: 1 loss', streakLn: 'Streak: {n} losses', best: 'Best: {n}', matchesLine: 'Matches: {n}',
       mvpLine: 'MVP: {n} · Shooting: {v}', lastMatches: 'Last matches', total: 'Total', perMatch: 'Per match',
-      sGoals: 'Goals', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos',
+      sGoals: 'Goals', sAssists: 'Assists', sSaves: 'Saves', sDemos: 'Demos', sYou: 'You', sTeam: 'Team',
+      teamPartial: 'Team assists, saves and demos: from {n} of {m} matches.',
       demoSave: 'Save', demoDemolish: 'Demolition',
     },
   };
@@ -347,12 +349,16 @@
     const p = state.players.find(x => x.Name === me);
     if (!p) return;
     const tn = p.TeamNum;
+    // Your team's totals, you included; team goals come from the score (my)
+    const mates = state.players.filter(x => x.TeamNum === tn);
+    const teamSum = k => mates.reduce((a, x) => a + (x[k] || 0), 0);
     if (Date.now() - session.last >= SESSION_IDLE) session = newSession();
     session.matches.push({
       id: state.guid, at: Date.now(), won: winner === tn, abandoned: winner === null,
       my: state.teams[tn]?.Score ?? 0, opp: state.teams[1 - tn]?.Score ?? 0,
       goals: p.Goals || 0, assists: p.Assists || 0, saves: p.Saves || 0,
       shots: p.Shots || 0, demos: p.Demos || 0, score: p.Score || 0, mvp: state.mvp,
+      team: { assists: teamSum('Assists'), saves: teamSum('Saves'), shots: teamSum('Shots'), demos: teamSum('Demos') },
     });
     session.last = Date.now();
     saveSession();
@@ -370,8 +376,17 @@
     ms.forEach(m => { run = m.won ? run + 1 : 0; best = Math.max(best, run); });
     const sum = k => ms.reduce((a, m) => a + m[k], 0);
     const goals = sum('goals'), shots = sum('shots');
+    // Team goals come from the score, so every match counts. The other team stats are only
+    // stored since they were added, so their totals and averages use the matches that have them.
+    const withTeam = ms.filter(m => m.team);
+    const teamCells = k => {
+      if (k === 'goals') return `<td class="g2">${sum('my')}</td><td>${fmt1(sum('my') / n)}</td>`;
+      if (!withTeam.length) return '<td class="g2">–</td><td>–</td>';
+      const tot = withTeam.reduce((a, m) => a + m.team[k], 0);
+      return `<td class="g2">${tot}</td><td>${fmt1(tot / withTeam.length)}</td>`;
+    };
     const rows = [['sGoals', 'goals'], ['sAssists', 'assists'], ['sSaves', 'saves'], ['sDemos', 'demos']]
-      .map(([label, k]) => `<tr><th scope="row">${t(label)}</th><td>${sum(k)}</td><td>${fmt1(sum(k) / n)}</td></tr>`).join('');
+      .map(([label, k]) => `<tr><th scope="row">${t(label)}</th><td>${sum(k)}</td><td>${fmt1(sum(k) / n)}</td>${teamCells(k)}</tr>`).join('');
     const list = ms.slice(-SESSION_LIST).reverse().map(m =>
       `<li class="${m.won ? 'w' : 'l'}" title="${t(m.abandoned ? 'abandoned' : m.won ? 'win' : 'loss')} ${m.my}-${m.opp}">
         <b>${t(m.won ? 'winLetter' : 'lossLetter')}</b> ${m.my}-${m.opp}${m.abandoned ? ` <small>${t('abandonedShort')}</small>` : ''}${m.mvp ? ' <small>MVP</small>' : ''}</li>`).join('');
@@ -381,11 +396,14 @@
     $('sessBody').innerHTML = `
       <div class="sess-col">
         <div class="sess-wl"><span class="w">${wins}${t('winLetter')}</span><span class="l">${n - wins}${t('lossLetter')}</span><span class="pct">${t('pct', { n: Math.round(wins / n * 100) })}</span></div>
+        <p class="sess-line">${t('matchesLine', { n })}</p>
         <p class="sess-line">${streakTxt} · ${t('best', { n: best })}</p>
         <p class="sess-line">${t('mvpLine', { n: sum('mvp'), v: shooting })}</p>
       </div>
       <div class="sess-col"><h3>${t('lastMatches')}</h3><ol class="sess-list">${list}</ol></div>
-      <div class="sess-col"><table class="sess-stats"><thead><tr><th></th><th scope="col">${t('total')}</th><th scope="col">${t('perMatch')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <div class="sess-col"><table class="sess-stats"><thead>
+        <tr class="grp"><th></th><th scope="colgroup" colspan="2">${t('sYou')}</th><th scope="colgroup" colspan="2" class="g2">${t('sTeam')}</th></tr>
+        <tr><th></th><th scope="col">${t('total')}</th><th scope="col">${t('perMatch')}</th><th scope="col" class="g2">${t('total')}</th><th scope="col">${t('perMatch')}</th></tr></thead><tbody>${rows}</tbody></table>${withTeam.length < n ? `<p class="sess-line">${t('teamPartial', { n: withTeam.length, m: n })}</p>` : ''}</div>`;
   }
   $('sessReset').addEventListener('click', () => {
     if (!confirm(t('newSessionConfirm'))) return;
@@ -623,7 +641,8 @@
     realSession = session; sessionPersist = false;
     session = newSession();
     [[3, 1, 1, 1, 2, 3, 0, true], [2, 4, 1, 0, 1, 4, 1, false], [2, 1, 0, 2, 3, 1, 0, false]].forEach(([my, opp, goals, assists, saves, shots, demos, mvp], i) =>
-      session.matches.push({ id: 'demo-seed-' + i, at: Date.now(), won: my > opp, abandoned: false, my, opp, goals, assists, saves, shots, demos, score: 0, mvp }));
+      session.matches.push({ id: 'demo-seed-' + i, at: Date.now(), won: my > opp, abandoned: false, my, opp, goals, assists, saves, shots, demos, score: 0, mvp,
+        team: { assists: assists + 1, saves: saves + 3, shots: shots + 4, demos: demos + 1 } }));
     renderSession();
     // The game sends play types and team names in its own language: the demo uses the panel's
     const gameText = { save: t('demoSave'), demolish: t('demoDemolish'), orange: t('orange') };
