@@ -212,10 +212,14 @@ button:disabled { opacity: .5; cursor: default; }
 .share-dlg img { display: block; width: 100%; height: auto; border-radius: 6px; }
 .share-msg { margin: 10px 0 0; min-height: 1.4em; font-size: 14px; color: var(--muted); }
 .share-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
-#sessBody { display: grid; grid-template-columns: minmax(180px, auto) 1fr; gap: 8px 32px; align-items: start; }
-#sessBody > .sess-empty { grid-column: 1 / -1; }
-@media (max-width: 700px) { #sessBody { grid-template-columns: 1fr; } }
-.sess-col h3 { font: 500 13px var(--body); color: var(--muted); margin: 0; }
+/* Summary and stats table side by side; the table wraps below the summary when it doesn't fit
+   next to it. The last results run across the bottom. */
+#sessBody { display: flex; flex-wrap: wrap; gap: 12px 40px; align-items: flex-start; }
+#sessBody > .sess-empty { flex-basis: 100%; }
+.sess-col { flex: 0 0 auto; min-width: 180px; }
+.sess-recent { flex-basis: 100%; display: flex; align-items: baseline; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.sess-recent h3 { font: 500 13px var(--body); color: var(--muted); margin: 0; white-space: nowrap; }
+.sess-recent .sess-list { margin: 0; }
 .sess-empty, .sess-line { margin: 0; color: var(--muted); font-size: 14px; }
 .sess-line { margin-top: 6px; }
 .sess-wl { display: flex; align-items: baseline; gap: 12px; font-family: var(--cond); }
@@ -234,9 +238,12 @@ button:disabled { opacity: .5; cursor: default; }
 .sess-stats th:first-child { padding-left: 0; }
 .sess-stats td { font: 500 17px var(--cond); }
 .sess-stats tbody th { font: 400 14px var(--body); color: var(--text); text-align: left; }
-/* Stats table (you, teammates, team): full width under the summary, scrolling sideways on
-   narrow screens. Without min-width: 0 the table would widen the whole page instead. */
-.sess-table { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+/* Stats table (you, teammates, team): it takes its natural width (so it wraps rather than
+   squeezes) and, on its own line, scrolls sideways on narrow screens. Without min-width: 0
+   the table would widen the whole page instead. */
+.sess-table { flex: 1 1 auto; min-width: 0; }
+/* Flush with the right edge, so the space left over sits between the summary and the table */
+.sess-table .sess-stats { margin-left: auto; }
 .sess-table-wrap { overflow-x: auto; }
 .sess-table td, .sess-table thead th { padding-left: 12px; }
 /* A stat's two columns sit under its centred name, with a wider gap before each stat */

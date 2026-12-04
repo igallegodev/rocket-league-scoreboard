@@ -439,7 +439,8 @@
     const list = s.recent.map(m =>
       `<li class="${m.won ? 'w' : 'l'}" title="${t(m.abandoned ? 'abandoned' : m.won ? 'win' : 'loss')} ${m.my}-${m.opp}">
         <b>${t(m.won ? 'winLetter' : 'lossLetter')}</b> ${m.my}-${m.opp}${m.abandoned ? ` <small>${t('abandonedShort')}</small>` : ''}${m.mvp ? ' <small>MVP</small>' : ''}</li>`).join('');
-    // Summary and last results side by side (stacked on narrow screens), the stats table below
+    // Summary and stats table side by side (the table drops below when it doesn't fit), and the
+    // last results across the bottom
     $('sessBody').innerHTML = `
       <div class="sess-col">
         <div class="sess-wl"><span class="w">${s.wins}${t('winLetter')}</span><span class="l">${s.losses}${t('lossLetter')}</span><span class="pct">${s.pct}</span></div>
@@ -447,8 +448,8 @@
         <p class="sess-line">${s.streakTxt}</p>
         <p class="sess-line">${s.mvpTxt}</p>
       </div>
-      <div class="sess-col"><h3>${t('lastMatches')}</h3><ol class="sess-list">${list}</ol></div>
-      ${statsTableHTML(s)}`;
+      ${statsTableHTML(s)}
+      <div class="sess-recent"><h3>${t('lastMatches')}</h3><ol class="sess-list">${list}</ol></div>`;
   }
 
   // The stats table's rows, shared by the panel and the share image: you, the teammates with
